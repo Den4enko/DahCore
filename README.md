@@ -1,22 +1,206 @@
 # DahCore
 
-Minimal, immutable image-based OS for homelab servers based on [Fedora bootc](https://github.com/containers/bootc).
+Minimal, immutable image-based OS for homelab servers based on [Fedora bootc](https://github.com/containers/bootc) (Fedora 45).
+
+The whole OS is a signed container image, `ghcr.io/den4enko/dahcore`. Machines
+pull updates with `bootc`, apply them on reboot and can roll back to the
+previous image at any time.
 
 ---
 
-## 📥 Download Installer ISO
+## Variants
 
-You can download the latest prebuilt installer ISO:
+| | `metal` | `virt` |
+|---|---|---|
+| For | bare-metal servers | VMs on KVM/QEMU (Proxmox VE) |
+| Tags | `latest`, `45`, `45.YYYYMMDD` | `virt`, `virt-45`, `virt-45.YYYYMMDD` |
+| Delivered as | installer ISO | qcow2 disk with cloud-init |
+| Firmware, microcode, fwupd | ✔ | — |
+| SMART, sensors, NVMe/USB tools | ✔ (`smartd` on) | — |
+| PCP metrics (Cockpit metrics history) | ✔ | — (Cockpit shows live graphs only) |
+| KVM host (libvirt + QEMU, `cockpit-machines`) | ✔ | — |
+| cloud-init, `qemu-guest-agent` | — | ✔ |
+| Cockpit (`:9090`) | on | installed, **off** by default |
+| tuned | ✔ (profile auto-detected) | — (kernel defaults) |
+| Kernel console | default | `tty0` + `ttyS0,115200` (Proxmox `serial0`) |
 
-👉 **[DahCore Installer ISO](https://nightly.link/Den4enko/DahCore/workflows/build-iso.yml/main/dahcore-iso.zip)**
+**Both variants** contain: Podman, Cockpit (files, networking, ostree updates,
+podman, storage, SELinux), OpenSSH, systemd-resolved, zram swap, Btrfs/LVM tools, WireGuard and CLI tools (`htop`, `btop`, `tmux`,
+`micro`, `nano`, `fish`, `fastfetch`, `jq`, `ncdu`, `git`, `rsync`, …), plus
+[`user-migrate`](rootfs/common/usr/bin/user-migrate), which moves a rootless
+user with their containers/quadlets to another host.
 
-### Installation Instructions
-1. Download `dahcore-iso.zip` and unpack it.
-2. Flash `dahcore-latest.iso` to a USB drive using one of the tools below:
-   - [Ventoy](https://www.ventoy.net/) (simply copy the `.iso` onto the drive)
+Updates are applied automatically on **Mondays at 03:00** (± 30 min)
+by `bootc-fetch-apply-updates.timer`; the machine reboots into the new image.
+Manually: `sudo bootc upgrade --apply`. Back to the previous image:
+`sudo bootc rollback && sudo systemctl reboot`.
+
+---
+
+## Bare metal: install from ISO
+
+👉 **[DahCore installer ISO (metal)](https://nightly.link/Den4enko/DahCore/workflows/build-disks.yml/main/dahcore-metal-iso.zip)**
+
+1. Download the zip and unpack it (`dahcore-metal-45.YYYYMMDD.iso` + `.sha256`).
+   Check it: `sha256sum -c dahcore-metal-*.iso.sha256`.
+2. Write the ISO to a USB drive:
+   - [Ventoy](https://www.ventoy.net/) (copy the `.iso` onto the drive)
    - [Rufus](https://rufus.ie/) (Windows)
    - [BalenaEtcher](https://etcher.balena.io/) or `dd` (Linux/macOS):
      ```bash
-     sudo dd if=dahcore-latest.iso of=/dev/sdX bs=4M status=progress conv=fsync
+     sudo dd if=dahcore-metal-45.YYYYMMDD.iso of=/dev/sdX bs=4M status=progress conv=fsync
      ```
-3. Boot the server from the USB drive and follow the installer prompts.
+3. Boot the server from the drive. The Anaconda installer is interactive:
+   choose the disk and partitioning, create an admin user (tick
+   *administrator*) and add an SSH key or password.
+4. After the reboot the system follows `ghcr.io/den4enko/dahcore:latest`.
+   Cockpit is at `https://<server>:9090`.
+
+## Switching between variants
+
+Any DahCore machine can move to another tag or variant; `/etc` and `/var`
+are kept:
+
+```bash
+sudo bootc switch ghcr.io/den4enko/dahcore:virt     # e.g. a metal install running in a VM
+sudo bootc switch ghcr.io/den4enko/dahcore:latest   # back to metal
+sudo systemctl reboot
+```
+
+Pin a date with `:45.YYYYMMDD` / `:virt-45.YYYYMMDD`. Machines installed from
+the old Fedora 44 image move to 45 by themselves: `latest` now points at 45.
+
+## Proxmox VE (virt)
+
+👉 **[DahCore qcow2 (virt)](https://nightly.link/Den4enko/DahCore/workflows/build-disks.yml/main/dahcore-virt-qcow2.zip)**
+
+Create a template once (on the Proxmox host; adjust the VM id, storage
+`local-lvm` and bridge `vmbr0`):
+
+```bash
+unzip dahcore-virt-qcow2.zip && sha256sum -c dahcore-virt-*.qcow2.sha256
+
+qm create 9000 --name dahcore-virt --ostype l26 \
+  --memory 2048 --cores 2 --cpu host \
+  --scsihw virtio-scsi-single \
+  --net0 virtio,bridge=vmbr0 \
+  --serial0 socket --vga serial0 \
+  --agent enabled=1
+qm disk import 9000 dahcore-virt-45.*.qcow2 local-lvm   # `qm importdisk` on older PVE
+qm set 9000 --scsi0 local-lvm:vm-9000-disk-0,discard=on,ssd=1
+qm set 9000 --ide2 local-lvm:cloudinit
+qm set 9000 --boot order=scsi0
+qm disk resize 9000 scsi0 32G
+qm template 9000
+```
+
+Then create VMs from it:
+
+```bash
+qm clone 9000 101 --name srv1 --full
+qm set 101 --ciuser admin --sshkeys ~/.ssh/id_ed25519.pub \
+  --ipconfig0 ip=192.168.1.50/24,gw=192.168.1.1 \
+  --nameserver 192.168.1.1 --searchdomain lan
+qm start 101
+qm terminal 101      # serial console (Ctrl+O to leave)
+```
+
+What the image does with this:
+
+- cloud-init reads the Proxmox NoCloud drive (ConfigDrive works too). The user
+  (default `dahcore`, or `--ciuser`) is created in `/var/home`, gets the SSH
+  keys and passwordless `sudo` (group `wheel`). SSH password login is off.
+- Network settings (`--ipconfig0`, DNS, search domain) are written as
+  NetworkManager profiles.
+- The root filesystem grows to the disk size on every boot, so
+  `qm disk resize` followed by a reboot is enough.
+- `qemu-guest-agent` runs, so Proxmox shows the IPs and can shut down cleanly.
+- Package-installing cloud-init modules (`package_upgrade`, `packages`,
+  `yum_repos`, …) are disabled. Software comes with the image; run apps as
+  Podman containers/quadlets.
+
+> `cloud-init status` reports `degraded done` on Proxmox. The reason is a
+> deprecation warning about the `user:` key that Proxmox itself writes into
+> user-data; nothing failed.
+
+### Enabling Cockpit
+
+Cockpit is installed but `cockpit.socket` is disabled. It logs in with a
+password, so set one with `--cipassword` (SSH still only accepts keys).
+Enable the socket on first boot with a vendor-data snippet. Proxmox merges it
+with its own user-data, so users and keys keep working:
+
+```bash
+# on the Proxmox host; the storage must allow the "snippets" content type
+cat > /var/lib/vz/snippets/dahcore-cockpit.yaml <<'EOF'
+#cloud-config
+runcmd:
+  - [systemctl, enable, --now, cockpit.socket]
+EOF
+qm set 101 --cicustom "vendor=local:snippets/dahcore-cockpit.yaml" --cipassword 'change-me'
+```
+
+On a running VM, simply run `sudo systemctl enable --now cockpit.socket`.
+
+## Image signatures
+
+Images are signed with [cosign](https://github.com/sigstore/cosign) by
+digest. The public key is [`dahcore.pub`](rootfs/common/etc/pki/containers/dahcore.pub).
+DahCore machines enforce it: `/etc/containers/policy.json` accepts
+`ghcr.io/den4enko/dahcore` only with a valid signature (sigstore attachments
+are enabled in `/etc/containers/registries.d/ghcr.yaml`), so `bootc upgrade`
+and `bootc switch` refuse unsigned or foreign images from that repository.
+
+Check an image yourself:
+
+```bash
+cosign verify --key rootfs/common/etc/pki/containers/dahcore.pub \
+  --insecure-ignore-tlog=true ghcr.io/den4enko/dahcore:latest
+```
+
+`--insecure-ignore-tlog` is needed because signatures are not uploaded to the
+public Rekor transparency log. The same policy rejects every source that is
+not listed (default `reject`), including local archives. Use
+`skopeo copy --insecure-policy …` for one-off imports, e.g. `podman load`
+of a tarball.
+
+## Building locally
+
+Requirements: Fedora with `podman`, [`just`](https://github.com/casey/just),
+and for test VMs `libvirt`, `virt-install` and `cloud-utils` (`cloud-localds`).
+Images are built in rootful podman storage (`sudo podman`); nothing else
+needs root.
+
+```bash
+just build virt      # build localhost/dahcore:virt-build (metal is the default)
+just rechunk virt    # split into package-grouped layers -> localhost/dahcore:virt
+just qcow2           # output/virt/qcow2/disk.qcow2 (bootc-image-builder)
+just iso             # output/metal/bootiso/install.iso (interactive installer)
+
+just run-vm          # boot the qcow2 in libvirt (qemu:///system, network "default")
+                     # with a cloud-init seed: static IP 192.168.122.50, your ~/.ssh/*.pub
+just ssh-vm          # ssh dahcore@192.168.122.50
+virsh -c qemu:///system console dahcore-test   # serial console
+just clean-vm        # remove the VM; `just clean` also removes output/ and images
+```
+
+Settings can be overridden through environment variables, e.g.
+`SSH_PUBKEY=~/.ssh/other.pub VM_IP=192.168.122.60 just run-vm`
+(see the top of the [`Justfile`](Justfile)).
+
+### Layout
+
+| Path | Purpose |
+|---|---|
+| `Containerfile` | `FEDORA_VERSION` / `VARIANT` build args; runs `build/build.sh` and `bootc container lint` |
+| `build/build.sh` | entry point: `common.sh` + `<variant>.sh`, rootfs overlay, `/var` → tmpfiles.d |
+| `build/{common,metal,virt}.sh` | package lists and service setup per variant |
+| `build/rechunk.sh` | rechunking with `rpm-ostree compose build-chunked-oci` |
+| `rootfs/{common,metal,virt}/` | files copied into the image |
+| `installer/config.toml` | bootc-image-builder config for the interactive ISO |
+| `.github/workflows/` | `build.yml` (images, signing), `build-disks.yml` (ISO, qcow2) |
+
+Rechunking groups files by RPM package into reproducible layers (up to 96) and
+reuses the layer plan of the published image. After a typical rebuild, only
+the layers of changed packages are downloaded: in testing, an update needed
+4 of 97 layers.
