@@ -1,0 +1,20 @@
+[Unit]
+Description=Request installation of PCP zeroconf PMDAs (once)
+Documentation=https://github.com/Den4enko/DahCore
+# The pcp-zeroconf RPM scriptlet drops .NeedInstall markers into /var. They are
+# removed from the image (see build/build.sh: finalize_var) because /var must
+# only contain what tmpfiles.d can recreate. Recreate them once per machine,
+# before pmcd starts; pmcd then runs the PMDA Install scripts.
+# (ConditionFirstBoot is not usable: bootc install already sets machine-id.)
+ConditionPathExists=!/var/lib/dahcore/pcp-zeroconf.done
+ConditionPathExists=/usr/share/dahcore/pcp-zeroconf-pmdas
+Before=pmcd.service
+
+[Service]
+Type=oneshot
+StateDirectory=dahcore
+ExecStart=/bin/sh -c 'while read -r p; do if [ -d "/var/lib/pcp/pmdas/$p" ]; then touch "/var/lib/pcp/pmdas/$p/.NeedInstall"; fi; done < /usr/share/dahcore/pcp-zeroconf-pmdas'
+ExecStartPost=/usr/bin/touch /var/lib/dahcore/pcp-zeroconf.done
+
+[Install]
+WantedBy=multi-user.target

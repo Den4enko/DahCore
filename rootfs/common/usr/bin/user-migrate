@@ -143,9 +143,9 @@ select_menu() {
         if [[ "$key" == $'\x1b' ]]; then
             read -rsn2 -t 0.1 key || true
             if [[ "$key" == "[A" ]]; then
-                ((cur > 0)) && ((cur--)) || cur=$((count - 1))
+                if ((cur > 0)); then cur=$((cur - 1)); else cur=$((count - 1)); fi
             elif [[ "$key" == "[B" ]]; then
-                ((cur < count - 1)) && ((cur++)) || cur=0
+                if ((cur < count - 1)); then cur=$((cur + 1)); else cur=0; fi
             fi
         elif [[ "$key" == "" ]]; then
             break
@@ -235,8 +235,12 @@ if [[ -z "$SRC_USER" ]]; then
 
     USER_CANDIDATES=()
     USER_NAMES=()
-    while IFS=: read -r u _ uid gid _ home shell; do
-        if [[ "$uid" -ge 1000 ]] && [[ "$home" =~ ^/home/ ]] || grep -q "^${u}:" /etc/subuid 2>/dev/null; then
+    while IFS=: read -r u _ uid _ _ home _; do
+        # Regular users (homes live in /home or, on bootc/ostree, /var/home),
+        # plus any user with a subuid range (rootless containers).
+        [[ "$uid" =~ ^[0-9]+$ ]] || continue
+        if (( uid >= 1000 && uid < 65534 )) && \
+           { [[ "$home" =~ ^/(var/)?home/ ]] || awk -F: -v u="$u" '$1 == u { found = 1 } END { exit !found }' /etc/subuid 2>/dev/null; }; then
             has_quadlet="no"
             [[ -d "${home}/.config/containers/systemd" ]] && has_quadlet="yes"
             has_linger="no"
@@ -292,8 +296,8 @@ if [[ ! -d "$SRC_HOME" ]]; then
 fi
 
 # Read subuid/subgid
-SRC_SUBUID_ENTRY=$(grep -E "^${SRC_USER}:" /etc/subuid | head -n1 || true)
-SRC_SUBGID_ENTRY=$(grep -E "^${SRC_USER}:" /etc/subgid | head -n1 || true)
+SRC_SUBUID_ENTRY=$(awk -F: -v u="$SRC_USER" '$1 == u { print; exit }' /etc/subuid 2>/dev/null || true)
+SRC_SUBGID_ENTRY=$(awk -F: -v u="$SRC_USER" '$1 == u { print; exit }' /etc/subgid 2>/dev/null || true)
 
 if [[ -z "$SRC_SUBUID_ENTRY" ]] || [[ -z "$SRC_SUBGID_ENTRY" ]]; then
     warn "User '${SRC_USER}' has no /etc/subuid or /etc/subgid entries"
@@ -412,7 +416,26 @@ echo "GID_NAME=\$GID_NAME"
 EOF
 )
 
-eval "$(run_target "bash -s" <<< "$REMOTE_CHECK_SCRIPT")"
+USER_EXISTS=""
+UID_EXISTS=""
+UID_USER=""
+GID_EXISTS=""
+GID_NAME=""
+REMOTE_CHECK_OUTPUT=$(run_target "bash -s" <<< "$REMOTE_CHECK_SCRIPT") \
+    || die "Pre-flight check on target host failed"
+while IFS='=' read -r key value; do
+    case "$key" in
+        USER_EXISTS) USER_EXISTS="$value" ;;
+        UID_EXISTS)  UID_EXISTS="$value" ;;
+        UID_USER)    UID_USER="$value" ;;
+        GID_EXISTS)  GID_EXISTS="$value" ;;
+        GID_NAME)    GID_NAME="$value" ;;
+        *) ;;
+    esac
+done <<< "$REMOTE_CHECK_OUTPUT"
+for v in USER_EXISTS UID_EXISTS GID_EXISTS; do
+    [[ "${!v}" =~ ^[01]$ ]] || die "Unexpected pre-flight output from target host (${v}='${!v}')"
+done
 
 if [[ "$USER_EXISTS" -eq 1 ]]; then
     die "User '${SRC_USER}' already exists on target host"
@@ -561,7 +584,11 @@ RSYNC_OPTS=(
     "--exclude=.local/share/containers/storage/overlay-containers/*/userdata"
 )
 [[ "$TARGET_SSH_USER" != "root" ]] && RSYNC_OPTS+=("--rsync-path=sudo rsync")
-[[ "$VERBOSE" == true ]] && RSYNC_OPTS+=("-v") || RSYNC_OPTS+=("--info=progress2")
+if [[ "$VERBOSE" == true ]]; then
+    RSYNC_OPTS+=("-v")
+else
+    RSYNC_OPTS+=("--info=progress2")
+fi
 
 RSYNC_RSH="ssh -p ${SSH_PORT} -o ConnectTimeout=${SSH_CONNECT_TIMEOUT} -o StrictHostKeyChecking=accept-new"
 [[ -n "$SSH_KEY" ]] && RSYNC_RSH+=" -i ${SSH_KEY}"
@@ -626,7 +653,7 @@ EOF
     if [[ -n "$FAILED_UNITS" ]]; then
         error "Failed services detected on target host:"
         echo "$FAILED_UNITS" | while read -r line; do echo "  - $line" >&2; done
-        
+
         if confirm_yn "Roll back (restart services on source)?" "y"; then
             log "Rolling back source services..."
             if [[ "$SRC_LINGER" == true ]]; then
