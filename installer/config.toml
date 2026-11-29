@@ -1,0 +1,12 @@
+# bootc-image-builder config for the metal installer ISO (anaconda-iso).
+#
+# Without custom kickstart contents BIB produces a fully unattended ISO that
+# runs `clearpart --all` + `autopart` and reboots, i.e. it silently wipes
+# every disk of the machine it boots on. Supplying our own kickstart makes
+# BIB keep only `ostreecontainer` and the %post `bootc switch`, so Anaconda
+# asks for disks, partitioning, users etc. interactively.
+[customizations.installer.kickstart]
+contents = """
+graphical
+network --device=link --bootproto=dhcp --onboot=on --activate
+"""

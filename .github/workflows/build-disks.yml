@@ -1,0 +1,130 @@
+name: Build disk images
+
+on:
+  workflow_run:
+    workflows: [ "Build DahCore images" ]
+    types: [ completed ]
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_REPO: ghcr.io/den4enko/dahcore
+  BIB_IMAGE: quay.io/centos-bootc/bootc-image-builder:latest
+
+jobs:
+  disk:
+    name: ${{ matrix.variant }} ${{ matrix.type }}
+    # After a successful build of main that actually pushed images (not a PR)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: metal
+            type: anaconda-iso
+            tag: latest
+            # Interactive installer, see installer/config.toml
+            config: installer/config.toml
+            src: bootiso/install.iso
+            ext: iso
+          - variant: virt
+            type: qcow2
+            tag: virt
+            config: ""
+            src: qcow2/disk.qcow2
+            ext: qcow2
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h /
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Verify and pull image
+        id: image
+        env:
+          TAG: ${{ matrix.tag }}
+        run: |
+          # Resolve the tag once and use the digest, so the disk contains
+          # exactly the image whose signature was checked.
+          digest="$(skopeo inspect --format '{{.Digest}}' "docker://${IMAGE_REPO}:${TAG}")"
+          cosign verify --key rootfs/common/etc/pki/containers/dahcore.pub \
+            --insecure-ignore-tlog=true "${IMAGE_REPO}@${digest}" > /dev/null
+          sudo podman pull "${IMAGE_REPO}@${digest}"
+          # BIB records this name as the update source (bootc switch / origin)
+          sudo podman tag "${IMAGE_REPO}@${digest}" "${IMAGE_REPO}:${TAG}"
+          version="$(sudo podman image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "${IMAGE_REPO}:${TAG}")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Image ${IMAGE_REPO}:${TAG} = ${digest} (version ${version})"
+
+      - name: Build ${{ matrix.type }} with bootc-image-builder
+        env:
+          TAG: ${{ matrix.tag }}
+          TYPE: ${{ matrix.type }}
+          CONFIG: ${{ matrix.config }}
+        run: |
+          mkdir -p output
+          config_args=()
+          if [ -n "$CONFIG" ]; then
+            config_args=(-v "$PWD/$CONFIG:/config.toml:ro")
+          fi
+          sudo podman run --rm --privileged --pull=newer \
+            --security-opt label=type:unconfined_t \
+            -v "$PWD/output:/output" \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            "${config_args[@]}" \
+            "$BIB_IMAGE" \
+            --type "$TYPE" \
+            --rootfs xfs \
+            --use-librepo=True \
+            --chown "$(id -u):$(id -g)" \
+            "${IMAGE_REPO}:${TAG}"
+
+      - name: Rename and checksum
+        id: files
+        env:
+          VARIANT: ${{ matrix.variant }}
+          SRC: ${{ matrix.src }}
+          EXT: ${{ matrix.ext }}
+          VERSION: ${{ steps.image.outputs.version }}
+        run: |
+          name="dahcore-${VARIANT}-${VERSION}.${EXT}"
+          mv "output/${SRC}" "output/${name}"
+          (cd output && sha256sum "${name}" > "${name}.sha256" && cat "${name}.sha256")
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dahcore-${{ matrix.variant }}-${{ matrix.ext }}
+          path: |
+            output/${{ steps.files.outputs.name }}
+            output/${{ steps.files.outputs.name }}.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
