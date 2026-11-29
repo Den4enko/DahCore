@@ -51,10 +51,9 @@ finalize_var() {
     # installs these PMDAs on its first start. Record them and let
     # dahcore-pcp-zeroconf.service recreate the markers on first boot.
     local marker
-    mkdir -p /usr/share/dahcore
-    : > /usr/share/dahcore/pcp-zeroconf-pmdas
     for marker in /var/lib/pcp/pmdas/*/.NeedInstall; do
         [[ -e "$marker" ]] || continue
+        mkdir -p /usr/share/dahcore
         basename "$(dirname "$marker")" >> /usr/share/dahcore/pcp-zeroconf-pmdas
         rm -f "$marker"
     done

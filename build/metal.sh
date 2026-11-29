@@ -13,6 +13,12 @@ HARDWARE_PKGS=(
     usbutils
     mdadm
     kernel-tools
+    tuned
+)
+
+# Performance metrics; Cockpit uses them for its metrics history
+METRICS_PKGS=(
+    pcp-zeroconf
 )
 
 # Virtualization host: KVM with modular libvirt daemons, managed by Cockpit.
@@ -48,11 +54,14 @@ VIRT_HOST_PKGS=(
 variant_install() {
     install_pkgs \
         "${HARDWARE_PKGS[@]}" \
+        "${METRICS_PKGS[@]}" \
         "${VIRT_HOST_PKGS[@]}"
 }
 
 variant_post() {
     systemctl enable \
         cockpit.socket \
-        smartd.service
+        tuned.service \
+        smartd.service \
+        dahcore-pcp-zeroconf.service
 }

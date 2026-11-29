@@ -7,10 +7,8 @@
 BASE_PKGS=(
     openssh-server
     podman
-    tuned
     systemd-resolved
     systemd-container
-    pcp-zeroconf
 )
 
 # Cockpit web management (cockpit-machines is metal-only)
@@ -71,8 +69,6 @@ common_install() {
 common_post() {
     systemctl enable \
         sshd.service \
-        tuned.service \
-        dahcore-pcp-zeroconf.service \
         systemd-resolved.service
 
     # rpcbind is pulled in as a dependency but nothing here needs it.

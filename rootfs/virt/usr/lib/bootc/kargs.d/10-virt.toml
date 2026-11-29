@@ -1,0 +1,5 @@
+# Kernel console on the serial port (Proxmox: serial0 / `qm terminal`),
+# while keeping output on the virtual display. The last console= is the
+# primary one (/dev/console), so systemd and login prompts go to ttyS0.
+kargs = ["console=tty0", "console=ttyS0,115200"]
+match-architectures = ["x86_64"]
