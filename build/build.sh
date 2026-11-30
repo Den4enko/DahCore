@@ -43,6 +43,11 @@ finalize_var() {
     # Transient package manager state
     rm -rf /var/lib/dnf /var/log/dnf5.log*
 
+    # systemd: regenerated at boot by systemd-journal-catalog-update.service
+    # and systemd-random-seed.service. A random seed must never be baked into
+    # an image anyway, since every machine would share it.
+    rm -f /var/lib/systemd/catalog/database /var/lib/systemd/random-seed
+
     # PCP: pmcd rebuilds the PMNS on start when pmns/root is missing.
     rm -f /var/lib/pcp/pmns/root /var/lib/pcp/pmns/root.prev \
           /var/lib/pcp/pmns/stdpmid /var/log/pcp/pmlogger/.NeedRewrite
