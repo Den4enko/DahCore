@@ -88,10 +88,16 @@ jobs:
           TYPE: ${{ matrix.type }}
           CONFIG: ${{ matrix.config }}
         run: |
-          # Ubuntu >= 24.04 restricts user namespaces via AppArmor: the
-          # namespaces osbuild creates (bwrap) lose CAP_SYS_ADMIN and every
-          # mount fails with "permission denied".
+          # Ubuntu's AppArmor profile bwrap-userns-restrict attaches to
+          # /usr/bin/bwrap by path, also inside containers, and moves its
+          # children to a profile without capabilities. osbuild runs every
+          # stage under bwrap, so chown and mount fail with EPERM. Unload it
+          # (and the generic userns restriction) on this throwaway runner.
+          for p in /etc/apparmor.d/bwrap-userns-restrict; do
+            [ -e "$p" ] && sudo apparmor_parser -R "$p" || true
+          done
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo aa-status 2>/dev/null | grep -i bwrap || echo "no bwrap AppArmor profiles loaded"
           mkdir -p output
           config_args=()
           if [ -n "$CONFIG" ]; then
