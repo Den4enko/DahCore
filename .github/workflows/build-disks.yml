@@ -88,6 +88,10 @@ jobs:
           TYPE: ${{ matrix.type }}
           CONFIG: ${{ matrix.config }}
         run: |
+          # Ubuntu >= 24.04 restricts user namespaces via AppArmor: the
+          # namespaces osbuild creates (bwrap) lose CAP_SYS_ADMIN and every
+          # mount fails with "permission denied".
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mkdir -p output
           config_args=()
           if [ -n "$CONFIG" ]; then
@@ -95,6 +99,7 @@ jobs:
           fi
           sudo podman run --rm --privileged --pull=newer \
             --security-opt label=type:unconfined_t \
+            --security-opt apparmor=unconfined \
             -v "$PWD/output:/output" \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             "${config_args[@]}" \
