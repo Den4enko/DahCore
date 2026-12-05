@@ -30,8 +30,10 @@ podman, storage, SELinux), OpenSSH, systemd-resolved, zram swap, Btrfs/LVM tools
 [`user-migrate`](rootfs/common/usr/bin/user-migrate), which moves a rootless
 user with their containers/quadlets to another host.
 
-Updates are applied automatically on **Mondays at 03:00** (± 30 min)
-by `bootc-fetch-apply-updates.timer`; the machine reboots into the new image.
+Updates are applied automatically by `bootc-fetch-apply-updates.timer`;
+the machine reboots into the new image only if there is one:
+- `metal`: **Mondays at 03:00** local time (± 30 min);
+- `virt`: **every day at 22:00 UTC** (+ up to 30 min), after the daily image build.
 Manually: `sudo bootc upgrade --apply`. Back to the previous image:
 `sudo bootc rollback && sudo systemctl reboot`.
 
