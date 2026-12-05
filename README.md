@@ -116,6 +116,12 @@ What the image does with this:
   NetworkManager profiles.
 - The root filesystem grows to the disk size on every boot, so
   `qm disk resize` followed by a reboot is enough.
+- SSH host keys are generated on first boot and kept afterwards. Proxmox
+  changes the cloud-init instance-id whenever a Cloud-Init setting of the VM
+  is edited; cloud-init then re-applies the user, keys, hostname and network
+  (and runs `runcmd` again), but no longer replaces the host keys. Clone only
+  from a template that was never booted; otherwise remove the keys before
+  converting a VM to a template: `sudo rm /etc/ssh/ssh_host_*`.
 - `qemu-guest-agent` runs, so Proxmox shows the IPs and can shut down cleanly.
 - Package-installing cloud-init modules (`package_upgrade`, `packages`,
   `yum_repos`, …) are disabled. Software comes with the image; run apps as
