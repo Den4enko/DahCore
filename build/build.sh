@@ -34,6 +34,42 @@ copy_rootfs() {
     cp -a --no-preserve=ownership "${src}/." /
 }
 
+# fedora-bootc keeps the SELinux policy store in /etc/selinux (rpm-ostree
+# relocates it there and sets store-root=/etc/selinux in semanage.conf), but
+# selinux-policy-* RPMs ship their module store under /var/lib/selinux. When
+# such a package is upgraded or installed, its payload lands in /var while
+# the scriptlets rebuild the policy from the old store in /etc, so the new
+# policy is never applied and /var fills with ~1300 stray files.
+#
+# For the duration of the build put the store back where the RPMs expect it,
+# and move it to /etc again at the end, as rpm-ostree does.
+SEMANAGE_CONF=/etc/selinux/semanage.conf
+
+selinux_store_to_var() {
+    grep -qx 'store-root=/etc/selinux' "$SEMANAGE_CONF" || return 0
+    local store
+    for store in /etc/selinux/*/active; do
+        [[ -d "$store" ]] || continue
+        mkdir -p "/var/lib/selinux/$(basename "$(dirname "$store")")"
+        mv "$store" "/var/lib/selinux/$(basename "$(dirname "$store")")/"
+    done
+    cp -a "$SEMANAGE_CONF" "${SEMANAGE_CONF}.dahcore-orig"
+    sed -i '/^store-root=\/etc\/selinux$/d' "$SEMANAGE_CONF"
+}
+
+selinux_store_to_etc() {
+    [[ -f "${SEMANAGE_CONF}.dahcore-orig" ]] || return 0
+    local store
+    for store in /var/lib/selinux/*/active; do
+        [[ -d "$store" ]] || continue
+        mv "$store" "/etc/selinux/$(basename "$(dirname "$store")")/"
+    done
+    rm -rf /var/lib/selinux
+    mv "${SEMANAGE_CONF}.dahcore-orig" "$SEMANAGE_CONF"
+    # Sanity check: the policy store must be readable from its final place.
+    semodule -l > /dev/null
+}
+
 # bootc only populates /var from the image on the very first install; later
 # updates never touch it. Anything a package needs in /var must therefore be
 # (re)created by systemd-tmpfiles. This turns the remaining /var content into
@@ -115,6 +151,8 @@ source "${BUILD_DIR}/common.sh"
 # shellcheck source=/dev/null
 source "${BUILD_DIR}/${VARIANT}.sh"
 
+selinux_store_to_var
+
 common_install
 variant_install
 
@@ -127,4 +165,5 @@ variant_post
 verify_packages
 
 dnf clean all
+selinux_store_to_etc
 finalize_var
