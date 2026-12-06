@@ -21,6 +21,7 @@ previous image at any time.
 | KVM host (libvirt + QEMU, `cockpit-machines`) | ✔ | — |
 | cloud-init, `qemu-guest-agent` | — | ✔ |
 | Cockpit (`:9090`) | on | installed, **off** by default |
+| firewalld | installed, **off** by default | installed, **off** by default |
 | tuned | ✔ (profile auto-detected) | — (kernel defaults) |
 | Kernel console | default | `tty0` + `ttyS0,115200` (Proxmox `serial0`) |
 
@@ -36,6 +37,20 @@ the machine reboots into the new image only if there is one:
 - `virt`: **every day at 22:00 UTC** (+ up to 30 min), after the daily image build.
 Manually: `sudo bootc upgrade --apply`. Back to the previous image:
 `sudo bootc rollback && sudo systemctl reboot`.
+
+### Firewall
+
+`firewalld` is installed in both variants but disabled, so nothing is
+filtered until you turn it on. Its default zone (`public`) only allows SSH,
+mDNS and DHCPv6; allow Cockpit before enabling it, or `:9090` becomes
+unreachable:
+
+```bash
+sudo firewall-offline-cmd --add-service=cockpit   # works while firewalld is stopped
+sudo systemctl enable --now firewalld
+```
+
+Once it runs, Cockpit's *Networking* page manages the zones and services.
 
 ---
 

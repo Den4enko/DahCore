@@ -11,6 +11,11 @@ BASE_PKGS=(
     systemd-container
 )
 
+# Firewall: installed in every variant, but off by default (see common_post)
+FIREWALL_PKGS=(
+    firewalld
+)
+
 # Cockpit web management (cockpit-machines is metal-only)
 COCKPIT_PKGS=(
     cockpit
@@ -61,6 +66,7 @@ common_install() {
     "${DNF[@]}" upgrade
     install_pkgs \
         "${BASE_PKGS[@]}" \
+        "${FIREWALL_PKGS[@]}" \
         "${COCKPIT_PKGS[@]}" \
         "${SYSTEM_PKGS[@]}" \
         "${CLI_PKGS[@]}"
@@ -70,6 +76,11 @@ common_post() {
     systemctl enable \
         sshd.service \
         systemd-resolved.service
+
+    # firewalld is shipped but not started: Fedora's presets enable it, and
+    # the image must not filter traffic unless the admin asks for it. The
+    # preset in rootfs/common keeps it off if presets are applied again.
+    systemctl disable firewalld.service
 
     # rpcbind is pulled in as a dependency but nothing here needs it.
     # systemd-remount-fs fails on every boot of Anaconda installs: their
