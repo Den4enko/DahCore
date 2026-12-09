@@ -16,7 +16,11 @@ concurrency:
 
 env:
   IMAGE_REPO: ghcr.io/den4enko/dahcore
-  BIB_IMAGE: quay.io/centos-bootc/bootc-image-builder:latest
+  # Pinned: the :latest pushed on 2026-12-07 (b928804c, rev a7f6533) breaks
+  # anaconda-iso: the org.osbuild.rpm stage fails with "error reading from
+  # file sha256:ca45de83...". This is the previous :latest (2026-11-24,
+  # rev 2568205), which built both disks fine. Move off it once upstream is fixed.
+  BIB_IMAGE: quay.io/centos-bootc/bootc-image-builder@sha256:a829b782ecee4764edcac472d5672a76f20002143618fcfbd17dc1cc7319e642
 
 jobs:
   disk:
