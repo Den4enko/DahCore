@@ -1,10 +1,17 @@
 name: Build disk images
 
+# Disks are only an install medium: an installed system follows the image
+# with bootc, so a weekly disk is enough. The README links the artifacts via
+# nightly.link, which only looks at runs started by push or schedule, so the
+# disks are built on those events (workflow_dispatch runs are not linked).
 on:
-  workflow_run:
-    workflows: [ "Build DahCore images" ]
-    types: [ completed ]
+  schedule:
+    - cron: '0 12 * * 1' # Every Monday at 12:00 UTC, after the daily image build
+  push:
     branches: [ main ]
+    paths:
+      - .github/workflows/build-disks.yml
+      - installer/**
   workflow_dispatch:
 
 permissions:
@@ -25,11 +32,6 @@ env:
 jobs:
   disk:
     name: ${{ matrix.variant }} ${{ matrix.type }}
-    # After a successful build of main that actually pushed images (not a PR)
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-26.04
     permissions:
       contents: read

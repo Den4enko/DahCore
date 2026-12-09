@@ -221,7 +221,7 @@ Settings can be overridden through environment variables, e.g.
 | `build/rechunk.sh` | rechunking with `rpm-ostree compose build-chunked-oci` |
 | `rootfs/{common,metal,virt}/` | files copied into the image |
 | `installer/config.toml` | bootc-image-builder config for the interactive ISO |
-| `.github/workflows/` | `build.yml` (images, signing), `build-disks.yml` (ISO, qcow2) |
+| `.github/workflows/` | `build.yml` (images, signing), `build-disks.yml` (ISO, qcow2, weekly) |
 
 Rechunking groups files by RPM package into reproducible layers (up to 96) and
 reuses the layer plan of the published image. After a typical rebuild, only
