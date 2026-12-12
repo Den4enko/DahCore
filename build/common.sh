@@ -7,6 +7,10 @@
 BASE_PKGS=(
     openssh-server
     podman
+    # Optional microVM runtime for Podman (libkrun + KVM). Unused until a
+    # container asks for it with --runtime=krun; needs /dev/kvm, so nested
+    # virtualization in virt.
+    crun-krun
     systemd-resolved
     systemd-container
 )

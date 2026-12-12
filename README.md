@@ -25,7 +25,7 @@ previous image at any time.
 | tuned | ✔ (profile auto-detected) | — (kernel defaults) |
 | Kernel console | default | `tty0` + `ttyS0,115200` (Proxmox `serial0`) |
 
-**Both variants** contain: Podman, Cockpit (files, networking, ostree updates,
+**Both variants** contain: Podman (plus the optional `krun` microVM runtime), Cockpit (files, networking, ostree updates,
 podman, storage, SELinux), OpenSSH, systemd-resolved, zram swap, Btrfs/LVM tools, WireGuard and CLI tools (`htop`, `btop`, `tmux`,
 `micro`, `nano`, `fish`, `fastfetch`, `jq`, `ncdu`, `git`, `rsync`, …), plus
 [`user-migrate`](rootfs/common/usr/bin/user-migrate), which moves a rootless
@@ -37,6 +37,21 @@ the machine reboots into the new image only if there is one:
 - `virt`: **every day at 22:00 UTC** (+ up to 30 min), after the daily image build.
 Manually: `sudo bootc upgrade --apply`. Back to the previous image:
 `sudo bootc rollback && sudo systemctl reboot`.
+
+### Containers in a microVM (krun)
+
+`crun-krun` is installed in both variants but used only when asked for: each
+such container runs in its own lightweight KVM virtual machine (libkrun) with
+its own kernel. It works rootless, with SELinux, volumes, published ports and
+`--memory`; a container gets 1 GiB of RAM unless `--memory` says otherwise and
+starts in about half a second.
+
+```bash
+podman run --rm --runtime=krun alpine uname -r
+```
+
+In a quadlet: `PodmanArgs=--runtime=krun`. It needs `/dev/kvm`, so on `virt`
+enable nested virtualization for the VM (Proxmox: CPU type `host`).
 
 ### Firewall
 
