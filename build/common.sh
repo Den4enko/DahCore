@@ -7,10 +7,6 @@
 BASE_PKGS=(
     openssh-server
     podman
-    # Optional microVM runtime for Podman (libkrun + KVM). Unused until a
-    # container asks for it with --runtime=krun; needs /dev/kvm, so nested
-    # virtualization in virt.
-    crun-krun
     systemd-resolved
     systemd-container
 )
@@ -66,6 +62,28 @@ CLI_PKGS=(
     wireguard-tools
 )
 
+# Optional microVM runtime for Podman (libkrun + KVM). Unused until a
+# container asks for it with --runtime=krun; needs /dev/kvm, so nested
+# virtualization in virt. libkrun itself comes from the Containerfile's
+# libkrun stage, rebuilt without GPU and sound (see build/libkrun.sh).
+KRUN_PKGS=(
+    crun-krun
+)
+LIBKRUN_RPM_DIR=/libkrun
+
+install_krun() {
+    local rpms=("${LIBKRUN_RPM_DIR}"/libkrun-*.rpm)
+    [[ -e "${rpms[0]}" ]] || { echo "build.sh: no libkrun RPM in ${LIBKRUN_RPM_DIR}" >&2; exit 1; }
+    REQUIRED_PKGS+=(libkrun "${KRUN_PKGS[@]}")
+    "${DNF[@]}" install "${rpms[@]}" "${KRUN_PKGS[@]}"
+
+    # Make sure the stock Fedora build (and Mesa with it) did not sneak in
+    if ldd /usr/lib64/libkrun.so.1 | grep -qE 'virglrenderer|pipewire'; then
+        echo "build.sh: libkrun was installed with GPU/sound support" >&2
+        exit 1
+    fi
+}
+
 common_install() {
     "${DNF[@]}" upgrade
     install_pkgs \
@@ -74,6 +92,7 @@ common_install() {
         "${COCKPIT_PKGS[@]}" \
         "${SYSTEM_PKGS[@]}" \
         "${CLI_PKGS[@]}"
+    install_krun
 }
 
 common_post() {

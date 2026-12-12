@@ -6,6 +6,12 @@ FROM scratch AS ctx
 COPY build /build
 COPY rootfs /rootfs
 
+# libkrun without GPU and sound support (see build/libkrun.sh). Only the RPM
+# in /out is used by the image.
+FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS libkrun
+RUN --mount=type=bind,from=ctx,src=/,dst=/ctx \
+    /ctx/build/libkrun.sh
+
 FROM quay.io/fedora/fedora-bootc:${FEDORA_VERSION}
 
 ARG FEDORA_VERSION
@@ -20,6 +26,7 @@ LABEL org.opencontainers.image.title="DahCore" \
       containers.bootc=1
 
 RUN --mount=type=bind,from=ctx,src=/,dst=/ctx \
+    --mount=type=bind,from=libkrun,src=/out,dst=/libkrun \
     --mount=type=cache,dst=/var/cache \
     --mount=type=tmpfs,dst=/tmp \
     --mount=type=tmpfs,dst=/run \

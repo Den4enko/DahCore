@@ -53,6 +53,11 @@ podman run --rm --runtime=krun alpine uname -r
 In a quadlet: `PodmanArgs=--runtime=krun`. It needs `/dev/kvm`, so on `virt`
 enable nested virtualization for the VM (Proxmox: CPU type `host`).
 
+libkrun is Fedora's own package rebuilt without GPU and sound support for the
+guest ([`build/libkrun.sh`](build/libkrun.sh)): the stock build pulls in
+Mesa, LLVM and PipeWire, ~290 MB the image does not need. The version follows
+Fedora's.
+
 ### Firewall
 
 `firewalld` is installed in both variants but disabled, so nothing is
