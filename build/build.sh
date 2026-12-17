@@ -55,6 +55,14 @@ selinux_store_to_var() {
     done
     cp -a "$SEMANAGE_CONF" "${SEMANAGE_CONF}.dahcore-orig"
     sed -i '/^store-root=\/etc\/selinux$/d' "$SEMANAGE_CONF"
+
+    # rpm-ostree also adapts file_contexts.subs_dist to its layout (homes in
+    # /var/home, ...), and upgrading selinux-policy-targeted resets it. Files
+    # of new users then get default_t and sshd cannot read authorized_keys.
+    local subs
+    for subs in /etc/selinux/*/contexts/files/file_contexts.subs_dist; do
+        cp -a "$subs" "${subs}.dahcore-orig"
+    done
 }
 
 selinux_store_to_etc() {
@@ -66,6 +74,17 @@ selinux_store_to_etc() {
     done
     rm -rf /var/lib/selinux
     mv "${SEMANAGE_CONF}.dahcore-orig" "$SEMANAGE_CONF"
+
+    # Put back rpm-ostree's path rules, see selinux_store_to_var
+    local subs
+    for subs in /etc/selinux/*/contexts/files/file_contexts.subs_dist.dahcore-orig; do
+        mv "$subs" "${subs%.dahcore-orig}"
+    done
+    if [[ "$(matchpathcon -n /var/home/user/.ssh/authorized_keys)" != *:ssh_home_t:* ]]; then
+        echo "build.sh: wrong SELinux label for files in /var/home" >&2
+        exit 1
+    fi
+
     # Sanity check: the policy store must be readable from its final place.
     semodule -l > /dev/null
 }
