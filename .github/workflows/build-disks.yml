@@ -1,12 +1,12 @@
 name: Build disk images
 
 # Disks are only an install medium: an installed system follows the image
-# with bootc, so a weekly disk is enough. The README links the artifacts via
+# with bootc, so a monthly disk is enough. The README links the artifacts via
 # nightly.link, which only looks at runs started by push or schedule, so the
 # disks are built on those events (workflow_dispatch runs are not linked).
 on:
   schedule:
-    - cron: '0 12 * * 1' # Every Monday at 12:00 UTC, after the daily image build
+    - cron: '0 12 1 * *' # On the 1st of every month at 12:00 UTC
   push:
     branches: [ main ]
     paths:
@@ -23,11 +23,11 @@ concurrency:
 
 env:
   IMAGE_REPO: ghcr.io/den4enko/dahcore
-  # Pinned: the :latest pushed on 2026-12-07 (b928804c, rev a7f6533) breaks
-  # anaconda-iso: the org.osbuild.rpm stage fails with "error reading from
-  # file sha256:ca45de83...". This is the previous :latest (2026-11-24,
-  # rev 2568205), which built both disks fine. Move off it once upstream is fixed.
-  BIB_IMAGE: quay.io/centos-bootc/bootc-image-builder@sha256:a829b782ecee4764edcac472d5672a76f20002143618fcfbd17dc1cc7319e642
+  # Pinned, because a new :latest can break the build (the one from 2026-12-07
+  # failed on anaconda-iso). This is :latest from 2026-12-16 (rev 7adc99b):
+  # both disks were built with it and booted in QEMU. Test a newer one the same
+  # way before moving the pin.
+  BIB_IMAGE: quay.io/centos-bootc/bootc-image-builder@sha256:02251daf6d6f8432bed6c46b4bce14ffefc3880bbdd3265cc8f17134a450ad3f
 
 jobs:
   disk:
@@ -143,5 +143,6 @@ jobs:
             output/${{ steps.files.outputs.name }}
             output/${{ steps.files.outputs.name }}.sha256
           if-no-files-found: error
-          retention-days: 14
+          # Longer than the monthly schedule, so that the README links stay alive
+          retention-days: 90
           compression-level: 0

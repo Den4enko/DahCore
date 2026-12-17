@@ -54,7 +54,7 @@ The update timer may install the same broken image again at its next run; the
 machine then rolls back again, until a fixed image is published. To stop that:
 `sudo systemctl disable --now bootc-fetch-apply-updates.timer`.
 
-**Machines installed from an ISO or qcow2 older than `45.20261218`** need one
+**Machines installed from an ISO or qcow2 older than `45.20261217`** need one
 manual step, because image updates do not change the GRUB config. Run it once,
 after updating to an image that has greenboot (it does nothing if the counter
 is already there):
@@ -270,7 +270,7 @@ Settings can be overridden through environment variables, e.g.
 | `build/rechunk.sh` | rechunking with `rpm-ostree compose build-chunked-oci` |
 | `rootfs/{common,metal,virt}/` | files copied into the image |
 | `installer/config.toml` | bootc-image-builder config for the interactive ISO |
-| `.github/workflows/` | `build.yml` (images, signing), `build-disks.yml` (ISO, qcow2, weekly) |
+| `.github/workflows/` | `build.yml` (images, signing), `build-disks.yml` (ISO, qcow2, monthly) |
 
 Rechunking groups files by RPM package into reproducible layers (up to 96) and
 reuses the layer plan of the published image. After a typical rebuild, only
