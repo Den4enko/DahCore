@@ -25,10 +25,13 @@ LABEL org.opencontainers.image.title="DahCore" \
       org.opencontainers.image.version="${VERSION}" \
       containers.bootc=1
 
+# /tmp must not be a tmpfs here: when dnf upgrades the kernel, rpm-ostree
+# writes the new initramfs to /tmp and renames it into /usr/lib/modules, which
+# fails across filesystems and leaves the image without an initramfs.
+# build.sh empties /tmp at the end instead.
 RUN --mount=type=bind,from=ctx,src=/,dst=/ctx \
     --mount=type=bind,from=libkrun,src=/out,dst=/libkrun \
     --mount=type=cache,dst=/var/cache \
-    --mount=type=tmpfs,dst=/tmp \
     --mount=type=tmpfs,dst=/run \
     VARIANT="${VARIANT}" /ctx/build/build.sh
 

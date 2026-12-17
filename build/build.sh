@@ -146,6 +146,25 @@ verify_packages() {
     fi
 }
 
+# The kernel-core scriptlet ignores kernel-install errors, so a failed dracut
+# run does not fail dnf. Without an initramfs the image panics on boot
+# ("Unable to mount root fs"), so catch it here.
+verify_initramfs() {
+    local dir found=0
+    for dir in /usr/lib/modules/*/; do
+        [[ -f "${dir}vmlinuz" ]] || continue
+        found=1
+        if [[ ! -s "${dir}initramfs.img" ]]; then
+            echo "build.sh: no initramfs.img in ${dir}" >&2
+            exit 1
+        fi
+    done
+    if [[ "$found" -eq 0 ]]; then
+        echo "build.sh: no kernel found in /usr/lib/modules" >&2
+        exit 1
+    fi
+}
+
 # shellcheck source=build/common.sh
 source "${BUILD_DIR}/common.sh"
 # shellcheck source=/dev/null
@@ -163,7 +182,15 @@ common_post
 variant_post
 
 verify_packages
+verify_initramfs
 
 dnf clean all
 selinux_store_to_etc
 finalize_var
+
+# The kernel-core scriptlet copies symvers to /boot, which must be empty in a
+# bootc image; the original stays in /usr/lib/modules.
+rm -f /boot/symvers-*
+
+# /tmp is part of the image layer during the build (see Containerfile)
+find /tmp -xdev -mindepth 1 -delete
