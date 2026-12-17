@@ -16,6 +16,14 @@ FIREWALL_PKGS=(
     firewalld
 )
 
+# Automatic rollback: GRUB counts failed boots after an update and goes back
+# to the previous image. greenboot-default-health-checks is left out on
+# purpose: its DNS check fails without /etc/ostree/remotes.d, which would roll
+# back a good image. Our check is in rootfs/common/usr/lib/greenboot.
+ROLLBACK_PKGS=(
+    greenboot
+)
+
 # Cockpit web management (cockpit-machines is metal-only)
 COCKPIT_PKGS=(
     cockpit
@@ -89,6 +97,7 @@ common_install() {
     install_pkgs \
         "${BASE_PKGS[@]}" \
         "${FIREWALL_PKGS[@]}" \
+        "${ROLLBACK_PKGS[@]}" \
         "${COCKPIT_PKGS[@]}" \
         "${SYSTEM_PKGS[@]}" \
         "${CLI_PKGS[@]}"
@@ -98,7 +107,9 @@ common_install() {
 common_post() {
     systemctl enable \
         sshd.service \
-        systemd-resolved.service
+        systemd-resolved.service \
+        greenboot-healthcheck.service \
+        greenboot-set-rollback-trigger.service
 
     # firewalld is shipped but not started: Fedora's presets enable it, and
     # the image must not filter traffic unless the admin asks for it. The

@@ -38,6 +38,35 @@ the machine reboots into the new image only if there is one:
 Manually: `sudo bootc upgrade --apply`. Back to the previous image:
 `sudo bootc rollback && sudo systemctl reboot`.
 
+### Automatic rollback
+
+If an updated image does not boot, the machine returns to the previous one by
+itself ([greenboot](https://github.com/fedora-iot/greenboot-rs) + a boot
+counter in GRUB):
+
+- a kernel panic or a failure in the initramfs reboots the machine instead of
+  hanging; after 3 failed boots GRUB starts the previous image;
+- after boot, a health check waits for `sshd` (skipped if you disabled it);
+  if it keeps failing, the machine rolls back too. Add your own checks as
+  executable scripts in `/etc/greenboot/check/required.d/`.
+
+The update timer may install the same broken image again at its next run; the
+machine then rolls back again, until a fixed image is published. To stop that:
+`sudo systemctl disable --now bootc-fetch-apply-updates.timer`.
+
+**Machines installed from an ISO or qcow2 older than `45.20261218`** need one
+manual step, because image updates do not change the GRUB config. Run it once,
+after updating to an image that has greenboot (it does nothing if the counter
+is already there):
+
+```bash
+sudo mount -o remount,rw /boot
+sudo grep -q boot_counter /boot/grub2/grub.cfg /boot/grub2/custom.cfg 2>/dev/null ||
+  sudo tee -a /boot/grub2/custom.cfg > /dev/null < /usr/lib/bootupd/grub2-static/configs.d/08_greenboot.cfg
+```
+
+The rollback protects updates installed after that.
+
 ### Containers in a microVM (krun)
 
 `crun-krun` is installed in both variants but used only when asked for: each

@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+#
+# Runs at shutdown, right after `greenboot set-rollback-trigger`. If an update
+# is about to be booted, give it a limited number of attempts: GRUB
+# (08_greenboot.cfg) counts down on every boot that was not marked successful
+# and then boots the previous image, which greenboot makes the default again.
+# A successful health check clears the counter.
+set -euo pipefail
+
+GRUBENV=/boot/grub2/grubenv
+# The first boot does not count down, so 2 means 3 failed boots
+ATTEMPTS=2
+
+# Set by greenboot only when an update is staged
+grub2-editenv "$GRUBENV" list | grep -q '^greenboot_next_deployment_id=' || exit 0
+
+# The unit has PrivateMounts=yes, so this does not leak to the system
+[[ -w "$GRUBENV" ]] || mount -o remount,rw /boot
+grub2-editenv "$GRUBENV" set "boot_counter=${ATTEMPTS}"
+echo "boot_counter set to ${ATTEMPTS}"

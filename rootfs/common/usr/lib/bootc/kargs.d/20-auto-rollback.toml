@@ -1,0 +1,6 @@
+# Reboot instead of hanging, so that the GRUB boot counter (greenboot) can
+# run out and select the previous image:
+# - panic=10: kernel panic, e.g. a missing initramfs;
+# - rd.shell=0 rd.emergency=reboot: failure inside the initramfs, e.g. the
+#   root filesystem is not found.
+kargs = ["panic=10", "rd.shell=0", "rd.emergency=reboot"]
