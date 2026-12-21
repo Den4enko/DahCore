@@ -12,6 +12,12 @@ FROM registry.fedoraproject.org/fedora:${FEDORA_VERSION} AS libkrun
 RUN --mount=type=bind,from=ctx,src=/,dst=/ctx \
     /ctx/build/libkrun.sh
 
+# Proxmox Backup client, Proxmox's statically linked build (see
+# build/pbs-client.sh). Only the files in /out are used by the image.
+FROM docker.io/library/debian:trixie-slim AS pbs-client
+RUN --mount=type=bind,from=ctx,src=/,dst=/ctx \
+    /ctx/build/pbs-client.sh
+
 FROM quay.io/fedora/fedora-bootc:${FEDORA_VERSION}
 
 ARG FEDORA_VERSION
@@ -31,6 +37,7 @@ LABEL org.opencontainers.image.title="DahCore" \
 # build.sh empties /tmp at the end instead.
 RUN --mount=type=bind,from=ctx,src=/,dst=/ctx \
     --mount=type=bind,from=libkrun,src=/out,dst=/libkrun \
+    --mount=type=bind,from=pbs-client,src=/out,dst=/pbs-client \
     --mount=type=cache,dst=/var/cache \
     --mount=type=tmpfs,dst=/run \
     VARIANT="${VARIANT}" /ctx/build/build.sh

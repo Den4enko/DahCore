@@ -92,6 +92,18 @@ install_krun() {
     fi
 }
 
+# Proxmox Backup client: not packaged by Fedora, so it comes from the
+# Containerfile's pbs-client stage (see build/pbs-client.sh). Installed in
+# every variant: it backs up a host or a VM to a Proxmox Backup Server.
+PBS_CLIENT_DIR=/pbs-client
+
+install_pbs_client() {
+    [[ -x "${PBS_CLIENT_DIR}/usr/bin/proxmox-backup-client" ]] \
+        || { echo "build.sh: no proxmox-backup-client in ${PBS_CLIENT_DIR}" >&2; exit 1; }
+    cp -a --no-preserve=ownership "${PBS_CLIENT_DIR}/." /
+    proxmox-backup-client help > /dev/null
+}
+
 common_install() {
     "${DNF[@]}" upgrade
     install_pkgs \
@@ -102,6 +114,7 @@ common_install() {
         "${SYSTEM_PKGS[@]}" \
         "${CLI_PKGS[@]}"
     install_krun
+    install_pbs_client
 }
 
 common_post() {

@@ -26,7 +26,8 @@ previous image at any time.
 | Kernel console | default | `tty0` + `ttyS0,115200` (Proxmox `serial0`) |
 
 **Both variants** contain: Podman (plus the optional `krun` microVM runtime), Cockpit (files, networking, ostree updates,
-podman, storage, SELinux), OpenSSH, systemd-resolved, zram swap, Btrfs/LVM tools, WireGuard and CLI tools (`htop`, `btop`, `tmux`,
+podman, storage, SELinux), OpenSSH, systemd-resolved, zram swap, Btrfs/LVM tools, WireGuard,
+[`proxmox-backup-client`](#backups-to-proxmox-backup-server) and CLI tools (`htop`, `btop`, `tmux`,
 `micro`, `nano`, `fish`, `fastfetch`, `jq`, `ncdu`, `git`, `rsync`, …), plus
 [`user-migrate`](rootfs/common/usr/bin/user-migrate), which moves a rootless
 user with their containers/quadlets to another host.
@@ -86,6 +87,24 @@ libkrun is Fedora's own package rebuilt without GPU and sound support for the
 guest ([`build/libkrun.sh`](build/libkrun.sh)): the stock build pulls in
 Mesa, LLVM and PipeWire, ~290 MB the image does not need. The version follows
 Fedora's.
+
+### Backups to Proxmox Backup Server
+
+`proxmox-backup-client` (with `pxar`) is installed in both variants. Fedora
+does not package it, so the image takes Proxmox's statically linked build
+(`proxmox-backup-client-static`) from Proxmox's client repository, verified
+with their release key ([`build/pbs-client.sh`](build/pbs-client.sh)). Every
+image build picks up the latest stable release.
+
+```bash
+export PBS_REPOSITORY='backup@pbs@pbs.example.lan:datastore'
+export PBS_PASSWORD='...'          # or an API token: user@pbs!token@host:store
+proxmox-backup-client backup etc.pxar:/etc home.pxar:/var/home
+proxmox-backup-client snapshot list
+```
+
+On `virt` this is for file-level backups from inside the guest; Proxmox VE
+itself backs up whole VMs.
 
 ### Firewall
 
@@ -267,6 +286,7 @@ Settings can be overridden through environment variables, e.g.
 | `Containerfile` | `FEDORA_VERSION` / `VARIANT` build args; runs `build/build.sh` and `bootc container lint` |
 | `build/build.sh` | entry point: `common.sh` + `<variant>.sh`, rootfs overlay, `/var` → tmpfiles.d |
 | `build/{common,metal,virt}.sh` | package lists and service setup per variant |
+| `build/{libkrun,pbs-client}.sh` | separate Containerfile stages: libkrun without GPU/sound, Proxmox Backup client |
 | `build/rechunk.sh` | rechunking with `rpm-ostree compose build-chunked-oci` |
 | `rootfs/{common,metal,virt}/` | files copied into the image |
 | `installer/config.toml` | bootc-image-builder config for the interactive ISO |
