@@ -60,6 +60,7 @@ CLI_PKGS=(
     jq
     tree
     bind-utils
+    traceroute
     git-core
     nano
     micro
