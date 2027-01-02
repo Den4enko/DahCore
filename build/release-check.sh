@@ -38,6 +38,7 @@ KEY_PKGS=(
     kernel-core
     podman crun crun-krun conmon netavark aardvark-dns containers-common passt
     openssh openssh-server openssl-libs
+    cockpit cockpit-ws cockpit-bridge
     glibc systemd
 )
 

@@ -42,7 +42,7 @@ machines reboot, only when there is a reason
 ([`build/release-check.sh`](build/release-check.sh)):
 - the current release is 30 days old;
 - the build fixes a security advisory in a key package (kernel, Podman and its
-  runtime and network stack, OpenSSH, OpenSSL, glibc, systemd), or a Critical
+  runtime and network stack, OpenSSH, OpenSSL, Cockpit, glibc, systemd), or a Critical
   one in any package;
 - the *Build DahCore images* workflow was started by hand
   (`gh workflow run build.yml`).
