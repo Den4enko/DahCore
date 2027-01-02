@@ -34,9 +34,25 @@ user with their containers/quadlets to another host.
 
 Updates are applied automatically by `bootc-fetch-apply-updates.timer`;
 the machine reboots into the new image only if there is one:
-- `metal`: **Mondays at 03:00** local time (± 30 min);
-- `virt`: **every day at 22:00 UTC** (+ up to 30 min), after the daily image build.
-Manually: `sudo bootc upgrade --apply`. Back to the previous image:
+- `metal`: checks **every day at 03:00** local time (+ up to 30 min);
+- `virt`: checks **every day at 22:00 UTC** (+ up to 30 min), after the daily image build.
+
+Images are built every day, but `latest` and `virt` move to a new build, and
+machines reboot, only when there is a reason
+([`build/release-check.sh`](build/release-check.sh)):
+- the current release is 30 days old;
+- the build fixes a security advisory in a key package (kernel, Podman and its
+  runtime and network stack, OpenSSH, OpenSSL, glibc, systemd), or a Critical
+  one in any package;
+- the *Build DahCore images* workflow was started by hand
+  (`gh workflow run build.yml`).
+
+A push to `main` is only published under its date (`45.YYYYMMDD`,
+`virt-45.YYYYMMDD`) and reaches machines with the next release.
+
+Manually: `sudo bootc upgrade --apply` installs the current release. To get
+newer packages before the next one, start the workflow by hand as above (this
+releases to all machines), then upgrade. Back to the previous image:
 `sudo bootc rollback && sudo systemctl reboot`.
 
 ### Automatic rollback
@@ -288,6 +304,7 @@ Settings can be overridden through environment variables, e.g.
 | `build/{common,metal,virt}.sh` | package lists and service setup per variant |
 | `build/{libkrun,pbs-client}.sh` | separate Containerfile stages: libkrun without GPU/sound, Proxmox Backup client |
 | `build/rechunk.sh` | rechunking with `rpm-ostree compose build-chunked-oci` |
+| `build/release-check.sh` | decides whether a daily build is released to `latest` / `virt` |
 | `rootfs/{common,metal,virt}/` | files copied into the image |
 | `installer/config.toml` | bootc-image-builder config for the interactive ISO |
 | `.github/workflows/` | `build.yml` (images, signing), `build-disks.yml` (ISO, qcow2, monthly) |

@@ -1,5 +1,10 @@
 name: Build DahCore images
 
+# Every build is published under its date (45.YYYYMMDD, virt-45.YYYYMMDD).
+# The tags that machines follow (latest, virt) move to it only on a release,
+# because a release reboots them: for urgent security fixes or after 30 days, as
+# decided by build/release-check.sh in the daily run, or at once when this
+# workflow is started by hand. A push to main never releases by itself.
 on:
   schedule:
     - cron: '0 6 * * *' # Every day at 06:00 UTC
@@ -70,18 +75,19 @@ jobs:
           date="$(date -u +%Y%m%d)"
           version="${FEDORA_VERSION}.${date}"
           case "$VARIANT" in
-            metal) tags="latest ${FEDORA_VERSION} ${version}" ;;
-            virt)  tags="virt virt-${FEDORA_VERSION} virt-${version}" ;;
+            metal) dated="${version}" tags="latest ${FEDORA_VERSION}" ;;
+            virt)  dated="virt-${version}" tags="virt virt-${FEDORA_VERSION}" ;;
             *) echo "unknown variant $VARIANT" >&2; exit 1 ;;
           esac
           primary="${tags%% *}"
           {
             echo "version=${version}"
+            echo "dated=${dated}"
             echo "tags=${tags}"
             echo "primary=${primary}"
           } >> "$GITHUB_OUTPUT"
           echo "Version: ${version}"
-          echo "Tags:    ${tags}"
+          echo "Tags:    ${dated}, on release also: ${tags}"
 
       - name: Build image
         env:
@@ -119,21 +125,13 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           VARIANT: ${{ matrix.variant }}
-          TAGS: ${{ steps.meta.outputs.tags }}
-          PRIMARY_TAG: ${{ steps.meta.outputs.primary }}
+          DATED_TAG: ${{ steps.meta.outputs.dated }}
         run: |
-          # Push once, then copy the manifest to the other tags inside the
-          # registry, so every tag points at the same (signed) digest.
           sudo podman push --digestfile digest \
-            "localhost/dahcore:${VARIANT}" "docker://${IMAGE_REPO}:${PRIMARY_TAG}"
+            "localhost/dahcore:${VARIANT}" "docker://${IMAGE_REPO}:${DATED_TAG}"
           digest="$(cat digest)"
-          for tag in $TAGS; do
-            [ "$tag" = "$PRIMARY_TAG" ] && continue
-            sudo skopeo copy --preserve-digests \
-              "docker://${IMAGE_REPO}@${digest}" "docker://${IMAGE_REPO}:${tag}"
-          done
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-          echo "Pushed ${IMAGE_REPO}@${digest} as: ${TAGS}"
+          echo "Pushed ${IMAGE_REPO}@${digest} as: ${DATED_TAG}"
 
       - name: Install Cosign
         if: github.event_name != 'pull_request'
@@ -171,3 +169,34 @@ jobs:
             --insecure-ignore-tlog=true \
             "${IMAGE_REPO}@${DIGEST}" > /dev/null
           echo "Signature OK for ${IMAGE_REPO}@${DIGEST}"
+
+      - name: Decide on release
+        id: release
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          VARIANT: ${{ matrix.variant }}
+          PRIMARY_TAG: ${{ steps.meta.outputs.primary }}
+          PODMAN: sudo podman
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "Release: started by hand"
+            release=true
+          else
+            release="$(build/release-check.sh \
+              "${IMAGE_REPO}:${PRIMARY_TAG}" "localhost/dahcore:${VARIANT}")"
+          fi
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
+
+      - name: Release image
+        if: steps.release.outputs.release == 'true'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          # Copy the manifest inside the registry, so every tag points at the
+          # same digest, which is already signed at this point.
+          for tag in $TAGS; do
+            sudo skopeo copy --preserve-digests \
+              "docker://${IMAGE_REPO}@${DIGEST}" "docker://${IMAGE_REPO}:${tag}"
+          done
+          echo "Released ${IMAGE_REPO}@${DIGEST} as: ${TAGS}" | tee -a "$GITHUB_STEP_SUMMARY"
