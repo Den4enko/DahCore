@@ -61,6 +61,7 @@ CLI_PKGS=(
     tree
     bind-utils
     traceroute
+    tcpdump
     git-core
     nano
     micro
